@@ -1,0 +1,54 @@
+<%@ Master Language="C#" AutoEventWireup="true" CodeBehind="Site.master.cs" Inherits="Curb.Masters.Site" %>
+<!DOCTYPE html>
+<html>
+<head runat="server">
+    <meta charset="utf-8" />
+    <title>CURB - Peer to peer parking</title>
+       <link href="~/Content/Curb.css" rel="stylesheet" type="text/css" runat="server" />
+    <asp:ContentPlaceHolder ID="HeadContent" runat="server"></asp:ContentPlaceHolder>
+</head>
+<body>
+    <form runat="server">
+        <div class="navbar">
+            <div class="container navbar-inner">
+                <div class="nav-left">
+                    <asp:HyperLink ID="hlLogo" runat="server" NavigateUrl="~/Explore.aspx" CssClass="logo">
+                        <span class="logo-icon">C</span>
+                        <span class="logo-text">CURB</span>
+                    </asp:HyperLink>
+                </div>
+
+                <div class="nav-center">
+                    <div class="search-bar">
+                        <asp:TextBox ID="txtSearch" runat="server" CssClass="search-input" />
+                        <asp:Label ID="lblTime" runat="server" CssClass="search-label">Today, 9AM – 5PM</asp:Label>
+                        <asp:Button ID="btnFind" runat="server" Text="FIND" CssClass="btn btn-yellow" />
+                    </div>
+                </div>
+
+                <div class="nav-right">
+                    <asp:HyperLink ID="hlExplore" runat="server" NavigateUrl="~/Explore.aspx" CssClass="nav-link">Explore</asp:HyperLink>
+                    <asp:HyperLink ID="hlList" runat="server" NavigateUrl="~/ListSpace.aspx" CssClass="nav-link">List your space</asp:HyperLink>
+                    <asp:HyperLink ID="hlBookings" runat="server" NavigateUrl="~/Bookings.aspx" CssClass="nav-link">Bookings</asp:HyperLink>
+
+                    <asp:LoginView ID="LoginViewMain" runat="server">
+                        <AnonymousTemplate>
+                            <!-- Login control: shows sign in when anonymous -->
+                            <asp:HyperLink ID="hlSignInAnon" runat="server" NavigateUrl="~/Login.aspx" CssClass="nav-link">Sign in</asp:HyperLink>
+                        </AnonymousTemplate>
+                        <LoggedInTemplate>
+                            <!-- Simple logged in UI: avatar + pill -->
+                            <span class="avatar-circle">RG</span>
+                            <asp:HyperLink ID="hlProfilePill" runat="server" NavigateUrl="~/Profile.aspx" CssClass="pill">Signed in</asp:HyperLink>
+                        </LoggedInTemplate>
+                    </asp:LoginView>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main page content -->
+        <asp:ContentPlaceHolder ID="MainContent" runat="server" />
+
+    </form>
+</body>
+</html>

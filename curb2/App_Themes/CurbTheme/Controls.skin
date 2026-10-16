@@ -1,0 +1,3 @@
+﻿<%-- CurbTheme skin: default look for server controls (syllabus: Themes & Skins) --%>
+<asp:GridView runat="server" CssClass="grid-table" GridLines="None" />
+<asp:Label runat="server" SkinID="Error" ForeColor="#C62828" />

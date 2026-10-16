@@ -1,0 +1,86 @@
+﻿/* App Theme: CurbTheme - Curb.css
+   Design tokens and base UI elements for the Curb frontend
+   Fonts: Oswald (headings/buttons), Inter (body)
+*/
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Oswald:wght@400;600;700&display=swap');
+
+:root {
+  --yellow: #F5B800;
+  --dark: #1A1A1A;
+  --page-bg: #F4F3EE;
+  --orange: #FF5A1F;
+  --green: #2E9E44;
+  --muted: #8A8A8A;
+  --ticket-radius: 14px;
+}
+
+/* Base styles */
+html, body { height: 100%; }
+body {
+  font-family: 'Inter', sans-serif;
+  background: var(--page-bg);
+  color: var(--dark);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Headings and buttons use Oswald */
+h1, h2, h3, h4, button { font-family: 'Oswald', sans-serif; text-transform: uppercase; }
+
+/* Signature UI element: ticket */
+.ticket {
+  background: #fff;
+  border: 1.5px dashed var(--dark);
+  border-radius: var(--ticket-radius);
+  position: relative;
+  padding: 20px;
+  overflow: visible;
+}
+
+/* Notches on left and right - created with pseudo elements */
+.ticket:before, .ticket:after {
+  content: "";
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  background: var(--page-bg);
+  border-radius: 50%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.ticket:before { left: -15px; }
+.ticket:after { right: -15px; }
+
+/* Buttons */
+.btn { display: inline-block; padding: 10px 16px; border-radius: 6px; cursor: pointer; border: none; font-family: 'Oswald', sans-serif; font-size: 14px; }
+.btn-dark { background: var(--dark); color: #fff; }
+.btn-yellow { background: var(--yellow); color: var(--dark); }
+.btn-orange { background: var(--orange); color: #fff; }
+
+/* Chip and badges */
+.chip { display:inline-block; padding:6px 10px; border-radius:20px; background:#fff; border:1px solid var(--muted); font-size:13px; color:var(--dark); }
+.badge-active { background:var(--green); color:#fff; padding:4px 8px; border-radius:12px; font-size:12px; }
+.badge-completed { background:var(--dark); color:#fff; padding:4px 8px; border-radius:12px; font-size:12px; }
+.badge-pending { background:var(--yellow); color:var(--dark); padding:4px 8px; border-radius:12px; font-size:12px; }
+
+/* Form elements */
+input[type="text"], input[type="email"], input[type="password"], select, textarea {
+  font-family: 'Inter', sans-serif;
+  padding: 10px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+input:focus, select:focus, textarea:focus {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 3px rgba(245,184,0,0.08);
+}
+
+.text-muted { color: var(--muted); font-size: 13px; }
+.container { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+/* Small utility */
+.hidden { display:none !important; }
