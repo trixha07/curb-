@@ -48,6 +48,7 @@
                     <asp:View ID="viewSignIn" runat="server">
                         <asp:Panel CssClass="ticket" runat="server">
                             <h3>WELCOME BACK</h3>
+                            <asp:Label ID="lblSignInMsg" runat="server" CssClass="text-danger" EnableViewState="false" />
                             <asp:ValidationSummary ID="valSumSignIn" runat="server" ValidationGroup="SignIn" CssClass="text-danger" />
 
                             <div class="auth-form-row">
@@ -92,6 +93,7 @@
                     <asp:View ID="viewSignUp" runat="server">
                         <asp:Panel CssClass="ticket" runat="server">
                             <h3>JOIN CURB</h3>
+                            <asp:Label ID="lblSignUpMsg" runat="server" CssClass="text-danger" EnableViewState="false" />
                             <asp:ValidationSummary ID="valSumSignUp" runat="server" ValidationGroup="SignUp" CssClass="text-danger" />
 
                             <div style="display:flex; gap:8px;">

@@ -24,5 +24,16 @@ namespace Curb.Masters
             if (current == "listspace.aspx") hlList.CssClass = "nav-link active-nav"; else hlList.CssClass = "nav-link";
             if (current == "explore.aspx" || string.IsNullOrEmpty(current)) hlExplore.CssClass = "nav-link active-nav"; else hlExplore.CssClass = "nav-link";
         }
+
+        protected string UserInitials
+        {
+            get
+            {
+                string name = Convert.ToString(Session["UserName"]);
+                if (string.IsNullOrWhiteSpace(name)) return "";
+                string[] p = name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                return (p[0].Substring(0, 1) + (p.Length > 1 ? p[1].Substring(0, 1) : "")).ToUpper();
+            }
+        }
     }
 }

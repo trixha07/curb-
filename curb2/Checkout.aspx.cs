@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Web.UI;
 using Curb.Models;
+using System.Data.SqlClient;
 
 namespace Curb
 {
@@ -51,7 +52,7 @@ namespace Curb
                 if (!string.IsNullOrEmpty(Request.QueryString["id"])) int.TryParse(Request.QueryString["id"], out id);
                 if (id == 0 && Session["SelectedSpot"] != null) id = Convert.ToInt32(Session["SelectedSpot"]);
 
-                selectedSpot = MockData.GetSpots().FirstOrDefault(s => s.Id == id) ?? MockData.GetSpots().First();
+                selectedSpot = LoadSpot(id);
                 // populate summary
                 imgSpot.ImageUrl = selectedSpot.ImageUrl;
                 lblSpotTitle.Text = selectedSpot.Title;
@@ -59,7 +60,7 @@ namespace Curb
                 lblSpotRating.Text = selectedSpot.Rating + " (" + selectedSpot.RatingCount + ")";
 
                 // defaults
-                txtDate.Text = new DateTime(2026, 9, 18).ToString("yyyy-MM-dd");
+                txtDate.Text = DateTime.Today.ToString("yyyy-MM-dd");
                 txtTime.Text = "10:00";
                 rblDuration.SelectedValue = "3";
                 rblPayment.SelectedIndex = 0;
@@ -72,7 +73,7 @@ namespace Curb
                 int id = 0;
                 if (!string.IsNullOrEmpty(Request.QueryString["id"])) int.TryParse(Request.QueryString["id"], out id);
                 if (id == 0 && Session["SelectedSpot"] != null) id = Convert.ToInt32(Session["SelectedSpot"]);
-                selectedSpot = MockData.GetSpots().FirstOrDefault(s => s.Id == id) ?? MockData.GetSpots().First();
+                selectedSpot = LoadSpot(id);
             }
         }
 
@@ -109,13 +110,9 @@ namespace Curb
 
         protected void BtnConfirm_Click(object sender, EventArgs e)
         {
-            // Validation controls: stop if any validator failed
             if (!Page.IsValid) return;
+            Recalculate();   // work out the price again after postback
 
-            // private fields are reset on every postback, so work out the price again
-            Recalculate();
-
-            // Exception handling: try / catch / finally with a custom exception
             try
             {
                 if (selectedSpot == null) throw new Models.BookingException("No spot selected for booking.");
@@ -124,35 +121,112 @@ namespace Curb
                 if (!DateTime.TryParse(txtDate.Text, out bookingDate))
                     throw new Models.BookingException("Please choose a valid date.");
 
+                int userId = Session["UserId"] == null ? 0 : Convert.ToInt32(Session["UserId"]);
+                if (userId == 0) throw new Models.BookingException("Please sign in again to book.");
+
+                int hours = int.Parse(rblDuration.SelectedValue);
+                TimeSpan startTime = TimeSpan.Parse(txtTime.Text);     // e.g. 10:00
+                string method = rblPayment.SelectedValue;               // UPI / Card / Net
+
+                int bookingId;
+                string code;
+
+                using (var con = Db.GetConnection())
+                {
+                    con.Open();
+                    using (var tran = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            // 1) INSERT into Bookings (temporary code first, fixed in step 2)
+                            using (var cmd = new SqlCommand(
+                                "INSERT INTO Bookings (BookingCode, UserId, SpaceId, VehicleTypeId, VehicleNumber, " +
+                                "                      BookingDate, StartTime, Hours, Amount, Status) " +
+                                "VALUES (LEFT(CONVERT(VARCHAR(36), NEWID()), 10), @u, @s, " +
+                                "        (SELECT VehicleTypeId FROM VehicleTypes WHERE TypeName = @vt), " +
+                                "        @vn, @d, @t, @h, @a, 'Active'); " +
+                                "SELECT CAST(SCOPE_IDENTITY() AS INT);", con, tran))
+                            {
+                                cmd.Parameters.AddWithValue("@u", userId);
+                                cmd.Parameters.AddWithValue("@s", selectedSpot.Id);
+                                cmd.Parameters.AddWithValue("@vt", ddlVehicleType.SelectedValue);
+                                cmd.Parameters.AddWithValue("@vn", txtNumber.Text.Trim().ToUpper());
+                                cmd.Parameters.AddWithValue("@d", bookingDate.Date);
+                                cmd.Parameters.AddWithValue("@t", startTime);
+                                cmd.Parameters.AddWithValue("@h", hours);
+                                cmd.Parameters.AddWithValue("@a", total);
+                                bookingId = (int)cmd.ExecuteScalar();   // the new BookingId
+                            }
+
+                            // 2) Give it a proper code like B-4007
+                            code = "B-" + (bookingId + 4000);
+                            using (var cmd = new SqlCommand(
+                                "UPDATE Bookings SET BookingCode = @c WHERE BookingId = @id", con, tran))
+                            {
+                                cmd.Parameters.AddWithValue("@c", code);
+                                cmd.Parameters.AddWithValue("@id", bookingId);
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            // 3) INSERT into Payments (card number / CVV are NOT stored)
+                            using (var cmd = new SqlCommand(
+                                "INSERT INTO Payments (BookingId, Method, UpiId, BankName, Amount, Status) " +
+                                "VALUES (@b, @m, @upi, @bank, @a, 'Success')", con, tran))
+                            {
+                                cmd.Parameters.AddWithValue("@b", bookingId);
+                                cmd.Parameters.AddWithValue("@m", method);
+                                cmd.Parameters.AddWithValue("@upi",
+                                    method == "UPI" ? (object)txtUPI.Text.Trim() : DBNull.Value);
+                                cmd.Parameters.AddWithValue("@bank",
+                                    method == "Net" ? (object)ddlBank.SelectedValue : DBNull.Value);
+                                cmd.Parameters.AddWithValue("@a", total);
+                                cmd.ExecuteNonQuery();
+                            }
+
+                            tran.Commit();      // both inserts saved together
+                        }
+                        catch
+                        {
+                            tran.Rollback();    // if anything fails, undo everything
+                            throw;
+                        }
+                    }
+                }
+
+                // Same as before: pass the booking to the Confirmation page
                 var booking = new Booking
                 {
-                    Id = 4422,
-                    Code = "B-4422",
+                    Id = bookingId,
+                    Code = code,
                     Title = selectedSpot.Title,
                     Date = bookingDate,
                     TimeRange = txtTime.Text,
-                    Hours = int.Parse(rblDuration.SelectedValue),
+                    Hours = hours,
                     Amount = total,
                     Status = "Active"
                 };
 
-                Session["Booking"] = booking; // State Management: Session
+                Session["Booking"] = booking;
                 Session["BookingArea"] = selectedSpot.Area + ", " + selectedSpot.City;
                 Response.Redirect("~/Confirmation.aspx", false);
                 Context.ApplicationInstance.CompleteRequest();
             }
             catch (Models.BookingException ex)
             {
-                lblError.Text = ex.Message;   // show a friendly message instead of a crash
+                lblError.Text = ex.Message;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                lblError.Text = "Something went wrong while confirming your booking. Please try again.";
+                // While testing, show the real error. Later you can change it back to a friendly message.
+                lblError.Text = "Something went wrong: " + ex.Message;
             }
-            finally
-            {
-                // cleanup if needed
-            }
+        }
+
+        // Load the chosen spot from the database instead of MockData
+        private Spot LoadSpot(int id)
+        {
+            var all = Db.GetSpots();
+            return all.FirstOrDefault(s => s.Id == id) ?? all.FirstOrDefault();
         }
     }
 }

@@ -146,6 +146,7 @@
                     <div class="wizard-actions between">
                         <asp:Button ID="btnBack3" runat="server" Text="&larr; BACK" CssClass="btn btn-outline" OnClick="BtnBack3_Click" CausesValidation="false" />
                         <asp:Button ID="btnPublish" runat="server" Text="PUBLISH MY SPACE &rarr;" CssClass="btn btn-orange publish-btn" OnClick="BtnPublish_Click" CausesValidation="false" />
+                        <asp:Label ID="lblPublishMsg" runat="server" CssClass="text-danger" EnableViewState="false" />
                     </div>
                 </div>
             </asp:View>

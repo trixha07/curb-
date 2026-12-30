@@ -38,7 +38,7 @@
                         </AnonymousTemplate>
                         <LoggedInTemplate>
                             <!-- Simple logged in UI: avatar + pill -->
-                            <span class="avatar-circle">RG</span>
+                            <span class="avatar-circle"><%: UserInitials %></span>
                             <asp:HyperLink ID="hlProfilePill" runat="server" NavigateUrl="~/Profile.aspx" CssClass="pill">Signed in</asp:HyperLink>
                         </LoggedInTemplate>
                     </asp:LoginView>

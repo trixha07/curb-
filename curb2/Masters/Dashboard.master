@@ -8,9 +8,9 @@
         <aside class="sidebar">
             <div>
                 <div class="user">
-                    <div class="avatar-large">RG</div>
-                    <div class="name">Rohan Gupta</div>
-                    <div class="text-muted">Member since 2024</div>
+                    <div id="divSideAvatar" runat="server" class="avatar-large">RG</div>
+                    <div id="divSideName" runat="server" class="name">Rohan Gupta</div>
+                    <div id="divSideSince" runat="server" class="text-muted">Member since 2024</div>
                 </div>
 
                 <nav class="menu">

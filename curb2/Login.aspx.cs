@@ -1,8 +1,10 @@
 using System;
+using System.Data.SqlClient;
 using System.Web;
 using System.Web.Security;
 using System.Web.UI;
 using System.Web.UI.WebControls;
+using Curb.Models;
 
 namespace Curb
 {
@@ -23,12 +25,15 @@ namespace Curb
         protected DropDownList ddlCity;
         protected CheckBox chkTerms;
 
+        // NEW: message labels (add them to Login.aspx, see instructions)
+        protected Label lblSignInMsg;
+        protected Label lblSignUpMsg;
+
         protected void Page_Load(object sender, EventArgs e)
         {
             if (!IsPostBack)
             {
                 SetActiveTab(0);
-                // Provide placeholders
                 txtMobile.Attributes["placeholder"] = "98765 43210";
                 txtPassword.Attributes["placeholder"] = "Enter your password";
             }
@@ -44,50 +49,110 @@ namespace Curb
             }
         }
 
-        protected void SignInTab_Click(object sender, EventArgs e)
-        {
-            SetActiveTab(0);
-        }
+        protected void SignInTab_Click(object sender, EventArgs e) { SetActiveTab(0); }
+        protected void SignUpTab_Click(object sender, EventArgs e) { SetActiveTab(1); }
 
-        protected void SignUpTab_Click(object sender, EventArgs e)
-        {
-            SetActiveTab(1);
-        }
-
+        // ---------------------------------------------------------------
+        // STEP 1: Sign in - SELECT the user with a SqlDataReader (connected)
+        // ---------------------------------------------------------------
         protected void BtnSignIn_Click(object sender, EventArgs e)
         {
             if (!Page.IsValid) return;
 
-            // Simple mock authentication: accept any matching inputs for demo
             bool remember = chkRemember != null && chkRemember.Checked;
-            FormsAuthentication.SetAuthCookie("RG", remember);
-            // State Management: Cookie - set a remember-me cookie when requested
-            if (remember)
+
+            if (!TrySignIn(txtMobile.Text.Trim(), txtPassword.Text, remember))
             {
-                var cookie = new HttpCookie("RememberMe", "RG");
-                cookie.Expires = DateTime.Now.AddDays(30);
-                Response.Cookies.Add(cookie);
+                lblSignInMsg.Text = "Invalid mobile number or password.";
+                return;
             }
-            // State Management: Session
-            Session["UserName"] = "Rohan Gupta";
+
             Response.Redirect("~/Explore.aspx", false);
             Context.ApplicationInstance.CompleteRequest();
         }
 
+        // Checks the DB; on success sets cookie + session and returns true
+        private bool TrySignIn(string mobile, string password, bool remember)
+        {
+            using (var con = Db.GetConnection())
+            using (var cmd = new SqlCommand(
+                "SELECT UserId, FirstName, LastName FROM Users " +
+                "WHERE Mobile = @mobile AND PasswordHash = @pw", con))
+            {
+                cmd.Parameters.AddWithValue("@mobile", mobile);
+                cmd.Parameters.AddWithValue("@pw", password);
+                con.Open();
+
+                using (var dr = cmd.ExecuteReader())
+                {
+                    if (!dr.Read()) return false;   // no matching user
+
+                    string fullName = dr["FirstName"] + " " + dr["LastName"];
+
+                    // State Management: Session
+                    Session["UserId"] = (int)dr["UserId"];
+                    Session["UserName"] = fullName;
+
+                    // Forms authentication with the REAL name (not "RG")
+                    FormsAuthentication.SetAuthCookie(fullName, remember);
+
+                    // State Management: Cookie
+                    if (remember)
+                    {
+                        var cookie = new HttpCookie("RememberMe", fullName);
+                        cookie.Expires = DateTime.Now.AddDays(30);
+                        Response.Cookies.Add(cookie);
+                    }
+                    return true;
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------
+        // STEP 2: Sign up - INSERT with ExecuteNonQuery
+        // ---------------------------------------------------------------
         protected void BtnCreate_Click(object sender, EventArgs e)
         {
             if (!Page.IsValid) return;
 
-            // Simulate account creation and sign in
-            FormsAuthentication.SetAuthCookie("RG", false);
-            Session["UserName"] = (txtFirstName != null ? txtFirstName.Text : "Rohan") + " " + (txtLastName != null ? txtLastName.Text : "Gupta");
+            string mobile = txtMobileSu.Text.Trim();
+            string password = txtPasswordSu.Text;
+
+            try
+            {
+                using (var con = Db.GetConnection())
+                using (var cmd = new SqlCommand(
+                    "INSERT INTO Users (FirstName, LastName, Mobile, Email, PasswordHash, City) " +
+                    "VALUES (@fn, @ln, @mobile, @email, @pw, @city)", con))
+                {
+                    cmd.Parameters.AddWithValue("@fn", txtFirstName.Text.Trim());
+                    cmd.Parameters.AddWithValue("@ln", txtLastName.Text.Trim());
+                    cmd.Parameters.AddWithValue("@mobile", mobile);
+                    cmd.Parameters.AddWithValue("@email", txtEmail.Text.Trim());
+                    cmd.Parameters.AddWithValue("@pw", password);
+                    cmd.Parameters.AddWithValue("@city", ddlCity.SelectedValue);
+                    con.Open();
+                    cmd.ExecuteNonQuery();
+                }
+            }
+            catch (SqlException ex)
+            {
+                // 2627 / 2601 = duplicate Mobile or Email (UNIQUE columns)
+                if (ex.Number == 2627 || ex.Number == 2601)
+                    lblSignUpMsg.Text = "This mobile number or email is already registered.";
+                else
+                    lblSignUpMsg.Text = "Could not create account: " + ex.Message;
+                return;
+            }
+
+            // Account created -> sign the new user in using the same code as Step 1
+            TrySignIn(mobile, password, false);
             Response.Redirect("~/Explore.aspx", false);
             Context.ApplicationInstance.CompleteRequest();
         }
 
         protected void CvPasswordSignIn_ServerValidate(object source, ServerValidateEventArgs args)
         {
-            // For demo, accept any non-empty password with length >=6
             args.IsValid = !string.IsNullOrEmpty(args.Value) && args.Value.Length >= 6;
         }
 

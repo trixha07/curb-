@@ -173,6 +173,7 @@
     </Compile>
     <Compile Include="Models\Booking.cs" />
     <Compile Include="Models\CustomExceptions.cs" />
+    <Compile Include="Models\Db.cs" />
     <Compile Include="Models\IParkingItem.cs" />
     <Compile Include="Models\ListedSpace.cs" />
     <Compile Include="Models\MockData.cs" />

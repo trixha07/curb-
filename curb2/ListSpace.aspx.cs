@@ -6,6 +6,8 @@ using System.Web.UI;
 using System.Web.UI.HtmlControls;
 using System.Web.UI.WebControls;
 using Curb.Models;
+using System.Data.SqlClient;
+using System.IO;
 
 namespace Curb
 {
@@ -16,6 +18,7 @@ namespace Curb
         protected MultiView mvSteps;
         protected HtmlGenericControl step1, step2, step3, c1, c2, c3, line1, line2;
         protected TextBox txtAddress, txtPrice;
+        protected Label lblPublishMsg;
         protected DropDownList ddlSpaceType, ddlMaxVehicle;
         protected CheckBoxList cblFeatures;
         protected FileUpload fuPhotos;
@@ -83,6 +86,21 @@ namespace Curb
             ViewState["LS_Type"] = ddlSpaceType.SelectedValue;
             ViewState["LS_MaxVehicle"] = ddlMaxVehicle.SelectedValue;
             ViewState["LS_Features"] = cblFeatures.Items.Cast<ListItem>().Where(li => li.Selected).Select(li => li.Text).ToList();
+            // Save uploaded photos to disk now (the FileUpload forgets them after this postback)
+            if (fuPhotos.HasFiles)
+            {
+                string folder = Server.MapPath("~/Images/Uploads/");
+                Directory.CreateDirectory(folder);
+                var photoUrls = new List<string>();
+                foreach (HttpPostedFile f in fuPhotos.PostedFiles)
+                {
+                    string ext = System.IO.Path.GetExtension(f.FileName).ToLowerInvariant();
+                    string name = Guid.NewGuid().ToString("N") + ext;
+                    f.SaveAs(System.IO.Path.Combine(folder, name));
+                    photoUrls.Add("~/Images/Uploads/" + name);
+                }
+                ViewState["LS_Photos"] = photoUrls;
+            }
             mvSteps.ActiveViewIndex = 1;
         }
 
@@ -110,6 +128,7 @@ namespace Curb
 
             ViewState["LS_Price"] = GetPrice();
             ViewState["LS_Slots"] = slots;
+            ViewState["LS_Hours"] = GetOpenHours();   // e.g. "6:00 AM-9:00 PM", worked out from the ticked slots
 
             rvAddress.InnerText = Convert.ToString(ViewState["LS_Address"]);
             rvType.InnerText = Convert.ToString(ViewState["LS_Type"]) + " \u00B7 Up to " + Convert.ToString(ViewState["LS_MaxVehicle"]);
@@ -128,23 +147,99 @@ namespace Curb
 
         protected void BtnPublish_Click(object sender, EventArgs e)
         {
-            // State Management: Session holds the spaces listed in this visit
-            var list = Session["MySpaces"] as List<ListedSpace> ?? new List<ListedSpace>();
-            decimal price = GetPrice();
-            list.Add(new ListedSpace
+            if (Session["UserId"] == null)
             {
-                Id = 200 + list.Count + 5,
-                Title = Convert.ToString(ViewState["LS_Address"]),
-                Location = Convert.ToString(ViewState["LS_Address"]),
-                Type = Convert.ToString(ViewState["LS_Type"]),
-                PricePerHour = price,
-                BookingsCount = 0,
-                EarningsTotal = 0m,
-                Status = "Active"
-            });
-            Session["MySpaces"] = list;
-            Response.Redirect("~/MySpaces.aspx", false);
-            Context.ApplicationInstance.CompleteRequest();
+                Response.Redirect("~/Login.aspx", false);
+                Context.ApplicationInstance.CompleteRequest();
+                return;
+            }
+            int ownerId = Convert.ToInt32(Session["UserId"]);
+
+            // Split the single address into Area and City
+            string address = Convert.ToString(ViewState["LS_Address"]);
+            string[] parts = address.Split(',');
+            string city = parts[parts.Length - 1].Trim();
+            int dash = city.IndexOf(" - ");
+            if (dash > 0) city = city.Substring(0, dash).Trim();      // remove " - 560095"
+            string area = parts.Length >= 2 ? parts[parts.Length - 2].Trim() : city;
+
+            var photos = ViewState["LS_Photos"] as List<string> ?? new List<string>();
+            var features = ViewState["LS_Features"] as List<string> ?? new List<string>();
+            string mainImage = photos.Count > 0 ? photos[0] : "~/Images/spot1.jpg";   // fallback image
+
+            try
+            {
+                using (var con = Db.GetConnection())
+                {
+                    con.Open();
+                    using (var tran = con.BeginTransaction())
+                    {
+                        try
+                        {
+                            // 1) INSERT into Spaces and get the new SpaceId
+                            int spaceId;
+                            using (var cmd = new SqlCommand(
+                                "INSERT INTO Spaces (OwnerId, SpaceTypeId, MaxVehicleTypeId, Title, Area, City, " +
+                                "                    PricePerHour, OpenHours, DistanceKm, IsOpen, ImageUrl, Status) " +
+                                "VALUES (@o, (SELECT SpaceTypeId FROM SpaceTypes WHERE TypeName = @t), " +
+                                "        (SELECT VehicleTypeId FROM VehicleTypes WHERE TypeName = @v), " +
+                                "        @title, @area, @city, @price, @hours, 0, 1, @img, 'Active'); " +
+                                "SELECT CAST(SCOPE_IDENTITY() AS INT);", con, tran))
+                            {
+                                cmd.Parameters.AddWithValue("@o", ownerId);
+                                cmd.Parameters.AddWithValue("@t", Convert.ToString(ViewState["LS_Type"]));
+                                cmd.Parameters.AddWithValue("@v", Convert.ToString(ViewState["LS_MaxVehicle"]));
+                                cmd.Parameters.AddWithValue("@title", Cut(address, 150));
+                                cmd.Parameters.AddWithValue("@area", Cut(area, 60));
+                                cmd.Parameters.AddWithValue("@city", Cut(city, 50));
+                                cmd.Parameters.AddWithValue("@price", Convert.ToDecimal(ViewState["LS_Price"]));
+                                cmd.Parameters.AddWithValue("@hours", Convert.ToString(ViewState["LS_Hours"]));
+                                cmd.Parameters.AddWithValue("@img", mainImage);
+                                spaceId = (int)cmd.ExecuteScalar();
+                            }
+
+                            // 2) INSERT one row in SpaceFeatures per ticked feature
+                            foreach (string f in features)
+                            {
+                                using (var cmd = new SqlCommand(
+                                    "INSERT INTO SpaceFeatures (SpaceId, FeatureId) " +
+                                    "SELECT @s, FeatureId FROM Features WHERE FeatureName = @f", con, tran))
+                                {
+                                    cmd.Parameters.AddWithValue("@s", spaceId);
+                                    cmd.Parameters.AddWithValue("@f", f);
+                                    cmd.ExecuteNonQuery();
+                                }
+                            }
+
+                            // 3) INSERT one row in SpacePhotos per uploaded photo
+                            foreach (string url in photos)
+                            {
+                                using (var cmd = new SqlCommand(
+                                    "INSERT INTO SpacePhotos (SpaceId, PhotoUrl) VALUES (@s, @u)", con, tran))
+                                {
+                                    cmd.Parameters.AddWithValue("@s", spaceId);
+                                    cmd.Parameters.AddWithValue("@u", url);
+                                    cmd.ExecuteNonQuery();
+                                }
+                            }
+
+                            tran.Commit();     // all three tables saved together
+                        }
+                        catch
+                        {
+                            tran.Rollback();   // if anything fails, nothing is saved
+                            throw;
+                        }
+                    }
+                }
+
+                Response.Redirect("~/MySpaces.aspx", false);
+                Context.ApplicationInstance.CompleteRequest();
+            }
+            catch (Exception ex)
+            {
+                lblPublishMsg.Text = "Could not publish the space: " + ex.Message;
+            }
         }
 
         // ---------- helpers ----------
@@ -192,6 +287,33 @@ namespace Curb
             }
             line1.Attributes["class"] = "step-line" + (idx > 0 ? " done" : "");
             line2.Attributes["class"] = "step-line" + (idx > 1 ? " done" : "");
+        }
+
+        // Cuts text to the column size so SQL does not throw a "string truncated" error
+        private static string Cut(string s, int max)
+        {
+            return s.Length <= max ? s : s.Substring(0, max);
+        }
+
+        // Opening hours from the ticked slots: earliest row to the end of the latest row
+        private string GetOpenHours()
+        {
+            int min = int.MaxValue, max = -1;
+            for (int r = 0; r < rptRows.Items.Count; r++)
+                for (int c = 0; c < Columns; c++)
+                    if (((CheckBox)rptRows.Items[r].FindControl("cb" + c)).Checked)
+                    {
+                        if (r < min) min = r;
+                        if (r > max) max = r;
+                    }
+            if (max < 0) return "6:00 AM-10:00 PM";
+            return FormatHour(6 + min) + "-" + FormatHour(6 + max + 1);   // rows start at 6 AM
+        }
+
+        private static string FormatHour(int h24)
+        {
+            int h12 = h24 % 12 == 0 ? 12 : h24 % 12;
+            return h12 + ":00 " + (h24 < 12 ? "AM" : "PM");
         }
     }
 }

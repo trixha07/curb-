@@ -1,16 +1,18 @@
 <%@ Page Title="Profile - Curb" Language="C#" MasterPageFile="~/Masters/Dashboard.master" AutoEventWireup="true" CodeBehind="Profile.aspx.cs" Inherits="Curb.Profile" %>
 <asp:Content ID="Content1" ContentPlaceHolderID="DashContent" runat="server">
-    <div style="display:flex; gap:18px; align-items:flex-start;">
-        <div style="width:220px; text-align:center;">
-            <div class="avatar-large">RG</div>
-            <div style="margin-top:8px; font-weight:700;">Rohan Gupta</div>
-            <div class="text-muted">rohan.gupta@gmail.com</div>
-            <div class="text-muted">Member since March 2024 · Bengaluru, Karnataka</div>
-            <asp:Button ID="btnEditPhoto" runat="server" Text="EDIT PHOTO" CssClass="btn" />
-        </div>
+    <h2>PROFILE</h2>
 
-        <div style="flex:1;">
-            <h2>Profile</h2>
+    <div class="ticket" style="display:flex; align-items:center; gap:16px; margin:12px 0 18px 0;">
+        <div id="divAvatar" runat="server" class="avatar-circle" style="width:64px; height:64px; font-size:20px; font-weight:700; flex-shrink:0;">RG</div>
+        <div>
+            <div id="divName" runat="server" style="font-weight:700; font-size:18px;">Rohan Gupta</div>
+            <div id="divEmail" runat="server" class="text-muted">rohan.gupta@gmail.com</div>
+            <div id="divSince" runat="server" class="text-muted">Member since March 2024</div>
+        </div>
+    </div>
+
+    <div>
+        <div>
             <asp:ValidationSummary ID="vsProfile" runat="server" CssClass="text-danger" />
             <div style="display:flex; gap:8px;">
                 <div style="flex:1;">
@@ -47,6 +49,7 @@
             <div style="margin-top:12px;">
                 <asp:Button ID="btnSave" runat="server" Text="SAVE CHANGES" CssClass="btn btn-dark" OnClick="BtnSave_Click" />
                 <asp:Label ID="lblSuccess" runat="server" CssClass="text-success" Visible="false">Profile saved.</asp:Label>
+                <asp:Label ID="lblError" runat="server" CssClass="text-danger" EnableViewState="false" />
             </div>
         </div>
     </div>

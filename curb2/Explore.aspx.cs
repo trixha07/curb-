@@ -27,7 +27,7 @@ namespace Curb
         protected void Page_Load(object sender, EventArgs e)
         {
             // Load master data
-            allSpots = MockData.GetSpots();
+            allSpots = Db.GetSpots(); 
 
             if (!IsPostBack)
             {
@@ -62,7 +62,7 @@ namespace Curb
 
         private void ApplyFilters()
         {
-            var spots = MockData.GetSpots().AsEnumerable();
+            var spots = allSpots.AsEnumerable();
 
             // Price filter
             if (int.TryParse(txtMaxPrice.Text, out int maxPrice))
